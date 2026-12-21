@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flat 202 in the headset</title>
+<meta name="theme-color" content="#1d2621">
+<meta name="robots" content="noindex">
+<style>
+:root { --bg: #1d2621; --panel: #26322c; --ink: #f4efe6; --muted: #b9c2bb; --accent: #e08a4a; --green: #3f6b47; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#stage { position: fixed; inset: 0; }
+#stage canvas { display: block; width: 100%; height: 100%; }
+#ui { position: relative; z-index: 2; max-width: 560px; padding: 20px 16px 28px; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+.card { background: color-mix(in srgb, var(--panel) 92%, transparent); border-radius: 14px; padding: 18px 18px 16px; margin-bottom: 12px; }
+h1 { font-size: 32px; line-height: 1.05; margin: 0 0 6px; }
+p { margin: 0 0 10px; color: var(--muted); }
+button { font: inherit; font-weight: 650; border: 0; border-radius: 10px; min-height: 52px; padding: 0 18px; cursor: pointer; width: 100%; margin-top: 8px; color: #1b1b1b; background: var(--accent); }
+button.alt { background: #dfe7e1; }
+button:disabled { opacity: 0.45; cursor: default; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+ol { margin: 0; padding-left: 20px; color: var(--muted); }
+li { margin-bottom: 6px; }
+#bar { height: 6px; background: #3a4740; border-radius: 3px; overflow: hidden; margin-top: 8px; }
+#bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
+textarea { width: 100%; min-height: 84px; font: 13px/1.4 ui-monospace, Menlo, monospace; color: var(--ink); background: #141b17; border: 1px solid #3a4740; border-radius: 8px; padding: 8px; }
+#msg { color: #ffd9b8; }
+@media (prefers-reduced-motion: reduce) { #bar i { transition: none; } }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="ui">
+  <div class="card">
+    <h1>Flat 202 in the headset</h1>
+    <p id="status">Loading the model… <span id="pct"></span></p>
+    <div id="bar"><i id="barFill"></i></div>
+    <button id="btnAR" disabled>Start in the flat (passthrough)</button>
+    <button id="btnVR" class="alt" disabled>Walk through in VR</button>
+    <p id="msg" hidden></p>
+  </div>
+  <div class="card">
+    <ol>
+      <li>Stand just inside the front door, looking into the flat, and press <b>Start in the flat</b>.</li>
+      <li>Choose <b>Align to the flat</b>, put the orange dot on your controller against the front-door corner and pull the trigger, then do the same at the far living-room corner.</li>
+      <li>The alignment is saved in the headset. Next time the model comes back in place on its own.</li>
+      <li>Press <b>B</b> or <b>Y</b> to show or hide the menu. Point and pull the trigger to choose.</li>
+    </ol>
+  </div>
+  <div class="card" id="layoutCard" hidden>
+    <p><b>Furniture moved in the headset.</b> Paste this code into the Studio page (Arrange › Load a code) to see the same layout there.</p>
+    <textarea id="code" readonly></textarea>
+    <button id="copy" class="alt">Copy layout code</button>
+  </div>
+</div>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+// ?emu loads Meta's WebXR emulator (IWER), for testing on a computer without a headset
+if (new URLSearchParams(location.search).has('emu')) {
+  const { XRDevice, metaQuest3 } = await import('https://cdn.jsdelivr.net/npm/iwer@2.9.2/build/iwer.module.js');
+  const device = new XRDevice(metaQuest3);
+  device.installRuntime({ forceInstall: true });
+  window.__emu = device;
+}
+if ('serviceWorker' in navigator && !location.search.includes('nosw')) navigator.serviceWorker.register('sw.js').catch(() => {});
+await import('./app.js');
+</script>
+</body>
+</html>
