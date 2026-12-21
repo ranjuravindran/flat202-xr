@@ -130,7 +130,9 @@ if (new URLSearchParams(location.search).has('emu')) {
   window.__emu = device;
 }
 if ('serviceWorker' in navigator && !location.search.includes('nosw')) navigator.serviceWorker.register('sw.js').catch(() => {});
-await import('./app.js');
+// the build number in the URL means a new build is never hidden behind the browser's 10-minute cache
+const build = await fetch('model/meta.json', { cache: 'no-cache' }).then((r) => r.json()).then((m) => m.v).catch(() => Date.now());
+await import('./app.js?v=' + build);
 </script>
 </body>
 </html>
