@@ -1,13 +1,13 @@
 // Offline copy for the flat: the page and its code come from the network when there is one; the model and the
 // three.js library are cached on first use, so the headset still opens the viewer with weak or no Wi-Fi.
-const CACHE = 'f202-xr-v1';
+const CACHE = 'f202-xr-v2';
 self.addEventListener('install', (e) => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  const lasting = url.hostname === 'cdn.jsdelivr.net' || /\/model\/.+\.(glb|json)$/.test(url.pathname) && url.search.includes('v=');
+  const lasting = url.hostname === 'cdn.jsdelivr.net' || /\/model\/.+\.(glb|json|jpg)$/.test(url.pathname) && url.search.includes('v=');
   if (lasting) {   // versioned: cache first
     e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(req)) || fetch(req).then((r) => { if (r.ok) c.put(req, r.clone()); return r; })));
   } else if (url.origin === location.origin) {   // page, app.js, meta.json: network first, cache as fallback
