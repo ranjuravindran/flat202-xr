@@ -1,6 +1,6 @@
 // Offline copy for the flat: the page and its code come from the network when there is one; the model and the
 // three.js library are cached on first use, so the headset still opens the viewer with weak or no Wi-Fi.
-const CACHE = 'f202-xr-v2';
+const CACHE = 'f202-xr-v3';
 self.addEventListener('install', (e) => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

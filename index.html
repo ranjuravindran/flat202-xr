@@ -2,58 +2,115 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Flat 202 in the headset</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Flat 202</title>
 <meta name="theme-color" content="#1d2621">
 <meta name="robots" content="noindex">
 <style>
-:root { --bg: #1d2621; --panel: #26322c; --ink: #f4efe6; --muted: #b9c2bb; --accent: #e08a4a; --green: #3f6b47; }
+:root { --bg: #1d2621; --panel: rgba(29, 38, 33, 0.9); --ink: #f4efe6; --muted: #b9c2bb; --accent: #e08a4a; --green: #3f6b47; --line: rgba(255,255,255,0.14); }
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--bg); color: var(--ink); font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-#stage { position: fixed; inset: 0; }
-#stage canvas { display: block; width: 100%; height: 100%; }
-#ui { position: relative; z-index: 2; max-width: 560px; padding: 20px 16px 28px; pointer-events: none; }
-#ui > * { pointer-events: auto; }
-.card { background: color-mix(in srgb, var(--panel) 92%, transparent); border-radius: 14px; padding: 18px 18px 16px; margin-bottom: 12px; }
-h1 { font-size: 32px; line-height: 1.05; margin: 0 0 6px; }
-p { margin: 0 0 10px; color: var(--muted); }
-button { font: inherit; font-weight: 650; border: 0; border-radius: 10px; min-height: 52px; padding: 0 18px; cursor: pointer; width: 100%; margin-top: 8px; color: #1b1b1b; background: var(--accent); }
-button.alt { background: #dfe7e1; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+#stage { position: fixed; inset: 0; touch-action: none; }
+#stage canvas { display: block; width: 100%; height: 100%; outline: none; }
+#stage.walk canvas { cursor: grab; }
+#stage.walk.dragging canvas { cursor: grabbing; }
+.glass { background: var(--panel); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--line); border-radius: 14px; }
+button { font: inherit; font-weight: 650; color: var(--ink); background: #33423a; border: 0; border-radius: 10px; min-height: 40px; padding: 0 14px; cursor: pointer; }
+button:hover { background: #3d4f45; }
+button[aria-pressed="true"] { background: var(--ink); color: #1b1b1b; }
+button.primary { background: var(--accent); color: #1b1b1b; }
 button:disabled { opacity: 0.45; cursor: default; }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
-ol { margin: 0; padding-left: 20px; color: var(--muted); }
-li { margin-bottom: 6px; }
-#bar { height: 6px; background: #3a4740; border-radius: 3px; overflow: hidden; margin-top: 8px; }
-#bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.2s; }
-textarea { width: 100%; min-height: 84px; font: 13px/1.4 ui-monospace, Menlo, monospace; color: var(--ink); background: #141b17; border: 1px solid #3a4740; border-radius: 8px; padding: 8px; }
+#top { position: fixed; top: max(12px, env(safe-area-inset-top)); left: 12px; right: 12px; display: flex; gap: 8px; align-items: flex-start; z-index: 3; pointer-events: none; }
+#top > * { pointer-events: auto; }
+#brand { padding: 9px 14px; min-width: 180px; }
+#brand b { font-size: 17px; display: block; }
+#status { color: var(--muted); font-size: 13px; }
+#bar { height: 4px; background: #3a4740; border-radius: 2px; overflow: hidden; margin-top: 6px; }
+#bar i { display: block; height: 100%; width: 0; background: var(--accent); }
+.seg { display: inline-flex; padding: 4px; gap: 4px; }
+#spacer { flex: 1; }
+#room { position: fixed; left: 50%; transform: translateX(-50%); top: max(12px, env(safe-area-inset-top)); padding: 7px 14px; font-weight: 700; z-index: 2; pointer-events: none; }
+#room:empty { display: none; }
+#bottom { position: fixed; left: 12px; right: 224px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 3; display: flex; flex-direction: column; align-items: flex-start; gap: 8px; pointer-events: none; }
+#bottom > * { pointer-events: auto; }
+.chips { display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto; padding: 6px; scrollbar-width: none; max-width: 100%; }
+.chips::-webkit-scrollbar { display: none; }
+.chips button { white-space: nowrap; min-height: 36px; border-radius: 18px; flex: none; }
+#views:empty { display: none; }
+#mapWrap { position: fixed; right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 4; padding: 6px; }
+#minimap { display: block; width: 190px; height: 240px; cursor: pointer; border-radius: 10px; }
+#hint { position: fixed; left: 50%; top: 76px; transform: translateX(-50%); padding: 8px 14px; color: var(--ink); font-size: 14px; z-index: 2; pointer-events: none; transition: opacity 0.6s; text-align: center; }
+#hint.gone { opacity: 0; }
+.sheet { position: fixed; top: 70px; right: 12px; width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - 340px); overflow-y: auto; padding: 12px 16px 16px; z-index: 5; }
+.sheet h2 { font-size: 16px; margin: 2px 0 6px; display: flex; justify-content: space-between; align-items: center; }
+.sheet h3 { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 14px 0 6px; }
+.opts { display: flex; flex-wrap: wrap; gap: 6px; }
+.opts button { min-height: 34px; border-radius: 17px; font-size: 14px; display: inline-flex; align-items: center; gap: 7px; }
+.sw { width: 14px; height: 14px; border-radius: 50%; display: inline-block; box-shadow: inset 0 0 0 1px rgba(0,0,0,0.25); }
+.sheet p, .sheet li { color: var(--muted); font-size: 14px; }
+.sheet ol { padding-left: 18px; margin: 10px 0 6px; }
+.sheet .wide { width: 100%; margin-top: 8px; min-height: 46px; }
+textarea { width: 100%; min-height: 70px; font: 12px/1.4 ui-monospace, Menlo, monospace; color: var(--ink); background: #141b17; border: 1px solid #3a4740; border-radius: 8px; padding: 8px; }
 #msg { color: #ffd9b8; }
-@media (prefers-reduced-motion: reduce) { #bar i { transition: none; } }
+.x { min-height: 32px; padding: 0 10px; background: transparent; font-size: 22px; line-height: 1; }
+@media (max-width: 680px) {
+  #brand { min-width: 0; padding: 7px 10px; } #brand b { font-size: 15px; } #status { display: none; }
+  #room { display: none; }
+  #top { gap: 6px; left: 8px; right: 8px; } #top button { padding: 0 10px; font-size: 14px; } #brand b { white-space: nowrap; }
+  body.ready #brand { display: none; }
+  #bottom { right: 12px; bottom: calc(max(12px, env(safe-area-inset-bottom)) + 140px); }
+  #minimap { width: 104px; height: 132px; }
+  #hint { top: auto; bottom: 280px; width: 86vw; }
+  .sheet { top: auto; bottom: 12px; max-height: 72vh; }
+}
+@media (prefers-reduced-motion: reduce) { #hint { transition: none; } }
 </style>
 </head>
 <body>
-<div id="stage"></div>
-<div id="ui">
-  <div class="card">
-    <h1>Flat 202 in the headset</h1>
-    <p id="status">Loading the model… <span id="pct"></span></p>
-    <div id="bar"><i id="barFill"></i></div>
-    <button id="btnAR" disabled>Start in the flat (passthrough)</button>
-    <button id="btnVR" class="alt" disabled>Walk through in VR</button>
-    <p id="msg" hidden></p>
+<div id="stage" class="walk"></div>
+
+<div id="top">
+  <div id="brand" class="glass"><b>Flat 202</b><span id="status">Loading the model… <span id="pct"></span></span><div id="bar"><i id="barFill"></i></div></div>
+  <div class="seg glass" role="group" aria-label="View">
+    <button id="vWalk" aria-pressed="true">Walk</button><button id="vDoll" aria-pressed="false">Dollhouse</button>
   </div>
-  <div class="card">
-    <ol>
-      <li><b>At the flat:</b> stand just inside the front door, press <b>Start in the flat</b>, then <b>Align to the flat</b>. Touch the orange dot on your controller to the front-door corner and pull the trigger, then do the same at the far living-room corner. The headset remembers it.</li>
-      <li><b>Anywhere else:</b> press <b>Walk through in VR</b>. Push the right stick forward to aim a teleport, then let go. The left stick walks.</li>
-      <li><b>Menu (B or Y):</b> <b>Go to</b> has a map you can tap, every viewpoint by room, and a tabletop model. <b>Finishes</b> switches floor tiles, paint, bathroom tiles, grout, lamps, the sofa and Evening lights. <b>Layout</b> switches the kitchen, island panel and bedroom storage, and moves furniture.</li>
-    </ol>
-  </div>
-  <div class="card" id="layoutCard" hidden>
+  <div id="spacer"></div>
+  <button id="finBtn" class="glass" aria-expanded="false">Finishes</button>
+  <button id="xrBtn" class="glass" aria-expanded="false">Headset</button>
+</div>
+<div id="room" class="glass" aria-live="polite"></div>
+<div id="hint" class="glass">Drag to look around. Click the floor to walk there, even through furniture.<br>Arrow keys or W A S D also walk. Scroll to zoom.</div>
+
+<div id="bottom">
+  <div id="views" class="chips glass" aria-label="Viewpoints in this room"></div>
+  <div id="rooms" class="chips glass" aria-label="Rooms"></div>
+</div>
+<div id="mapWrap" class="glass"><canvas id="minimap" width="380" height="480" aria-label="Map of the flat: click to go there"></canvas></div>
+
+<aside id="finSheet" class="sheet glass" hidden aria-label="Finishes and layout">
+  <h2>Finishes and layout <button class="x" data-close="finSheet" aria-label="Close">×</button></h2>
+  <div id="finBody"></div>
+</aside>
+
+<aside id="xrSheet" class="sheet glass" hidden aria-label="Headset">
+  <h2>In the headset (Quest) <button class="x" data-close="xrSheet" aria-label="Close">×</button></h2>
+  <button id="btnAR" class="primary wide" disabled>Start in the flat (passthrough)</button>
+  <button id="btnVR" class="wide" disabled>Walk through in VR</button>
+  <p id="msg" hidden></p>
+  <ol>
+    <li><b>At the flat:</b> stand just inside the front door, press <b>Start in the flat</b>, then <b>Align to the flat</b>. Touch the orange dot on your controller to the front-door corner and pull the trigger, then do the same at the far living-room corner. The headset remembers it.</li>
+    <li><b>Anywhere else:</b> press <b>Walk through in VR</b>. Push the right stick forward to aim a teleport, then let go. The left stick walks.</li>
+    <li><b>Menu (B or Y):</b> Go to (map, viewpoints, tabletop model), Finishes, Layout, Show, Tools.</li>
+  </ol>
+  <div id="layoutCard" hidden>
     <p><b>Furniture moved in the headset.</b> Paste this code into the Studio page (Arrange › Load a code) to see the same layout there.</p>
     <textarea id="code" readonly></textarea>
-    <button id="copy" class="alt">Copy layout code</button>
+    <button id="copy" class="wide">Copy layout code</button>
   </div>
-</div>
+</aside>
+<div id="ui" hidden></div>
+
 <script type="importmap">
 { "imports": {
   "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",

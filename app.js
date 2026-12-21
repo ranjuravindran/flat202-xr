@@ -135,7 +135,9 @@ async function loadModel() {
     o.userData.base = { t: mat.transparent, o: mat.opacity, dw: mat.depthWrite };
     const top = nm(topGroup(o));
     let renovated = false; for (let p = o; p && p !== house; p = p.parent) if (/renovated/i.test(p.name)) renovated = true;
-    if (top === 'Electrical points') layers.elec.push(o);
+    let pt = o; while (pt.parent && pt.parent !== house && nm(pt.parent) !== 'Electrical points') pt = pt.parent;
+    if (top === 'Electrical points' && /AC (indoor|outdoor) unit/.test(nm(pt))) layers.builtins.push(o);   // the ACs are part of the design: they stay when Electrical is off
+    else if (top === 'Electrical points') layers.elec.push(o);
     else if (top === 'Floors') layers.floor.push(o);
     else if (top === 'Architecture' && !renovated) (/Ceiling.slab/.test(o.name) ? layers.ceiling : layers.structure).push(o);
     else if (pieceOf(o)) layers.furniture.push(o);
@@ -214,6 +216,7 @@ function setMat(o, opacityMul, forceTransparent) {
   m.depthWrite = opacityMul < 1 ? false : b.dw; m.needsUpdate = true;
 }
 let isAR = false, inXR = false, doll = null;
+const SV = { on: true, yaw: 0, pitch: -0.08, fov: 72, pos: new THREE.Vector3(5.6, 1.55, 1.0), glide: null, keys: new Set() };   // the walk view on a computer or phone
 function applyLayers() {
   const walls = doll ? (S.walls === 'off' ? 'off' : 'solid') : !inXR ? 'solid' : (!isAR && S.walls === 'occlude') ? 'solid' : S.walls;
   for (const o of flagged) o.visible = optVis(o);
@@ -222,7 +225,8 @@ function applyLayers() {
     if (walls === 'occlude') { o.material.colorWrite = false; o.material.depthWrite = true; o.material.transparent = false; o.renderOrder = -1; o.material.needsUpdate = true; }
     else setMat(o, walls === 'ghost' ? 0.22 : 1, walls === 'ghost');
   }
-  for (const o of layers.ceiling) o.visible = inXR && !isAR && !doll && walls === 'solid';
+  const walk2d = !inXR && SV.on;
+  for (const o of layers.ceiling) o.visible = (inXR && !isAR && !doll && walls === 'solid') || walk2d;
   const vis = (o, on) => { o.visible = on && (!isFlagged(o.userData) || optVis(o)); };
   for (const o of layers.floor) { vis(o, S.floor); setMat(o, S.see, false); }
   for (const o of layers.builtins) { vis(o, S.builtins); setMat(o, S.see, false); }
@@ -233,8 +237,9 @@ function applyLayers() {
   const eve = S.light === 'evening';
   lightsG.visible = eve; for (const l of lightsG.children) if (l.isLight) l.visible = !l.userData.kit || l.userData.kit === OPT.kitchen;
   hemi.intensity = eve ? 0.32 : 1.7; sun.intensity = eve ? 0 : 1.6;
-  if (outside) outside.visible = inXR && !isAR && !doll;
-  scene.background = inXR ? (isAR ? null : eve ? NIGHT_BG : VR_BG) : PREVIEW_BG;
+  if (outside) outside.visible = (inXR && !isAR && !doll) || walk2d;
+  scene.background = inXR ? (isAR ? null : eve ? NIGHT_BG : VR_BG) : walk2d ? (eve ? NIGHT_BG : VR_BG) : PREVIEW_BG;
+  if (!inXR) syncFinSheet();
   saveS();
 }
 
@@ -745,7 +750,7 @@ function xrFrame(frame, dt) {
 let needPanel = false;
 renderer.setAnimationLoop((t, frame) => {
   const dt = Math.min(0.05, (t - last) / 1000) || 0.016; last = t;
-  if (frame) xrFrame(frame, dt); else controls.update();
+  if (frame) xrFrame(frame, dt); else if (SV.on) svFrame(dt); else controls.update();
   renderer.render(scene, camera);
 });
 
@@ -763,7 +768,7 @@ async function start(ar) {
     await renderer.xr.setSession(session);
     world.position.set(0, 0, 0); world.quaternion.identity(); world.scale.setScalar(1);
     needPanel = true;
-    session.addEventListener('end', () => { inXR = false; isAR = false; anchor = null; doll = null; panel.visible = false; ring.visible = false; setHint(null); world.position.set(0, 0, 0); world.quaternion.identity(); world.scale.setScalar(1); camera.position.set(9.5, 13, 11); controls.update(); applyLayers(); showLayoutCode(); });
+    session.addEventListener('end', () => { inXR = false; isAR = false; anchor = null; doll = null; panel.visible = false; ring.visible = false; setHint(null); world.position.set(0, 0, 0); world.quaternion.identity(); world.scale.setScalar(1); setView2d(SV.on); applyLayers(); showLayoutCode(); });
     if (isAR) {
       const h = store.get('anchor', null);
       if (h && session.restorePersistentAnchor) {
@@ -777,7 +782,150 @@ async function loadOutside() {
   try { const g = await new GLTFLoader().loadAsync('model/outside.glb?v=' + META.v); outside = g.scene; world.add(outside); applyLayers(); } catch (e) { /* the flat works without its surroundings */ }
 }
 
-window.__xrTest = { selects: 0, click, S, get OPT() { return OPT; }, world, pieces, CORNERS, layoutCode, ctrls, labels, MAT, lightsG, mapTap, get mapBox() { return mapBox; }, get btns() { return btns; }, get views() { return views; }, get doll() { return doll; }, get anchor() { return anchor; }, get hint() { return hintText; }, get mode() { return mode; }, get page() { return page; }, panel, get aligned() { return aligned; }, get pinned() { return pinned; }, get status() { return status; } };
+window.__xrTest = { selects: 0, SV, svGo, svPick, setView2d, click, S, get OPT() { return OPT; }, world, pieces, CORNERS, layoutCode, ctrls, labels, MAT, lightsG, mapTap, get mapBox() { return mapBox; }, get btns() { return btns; }, get views() { return views; }, get doll() { return doll; }, get anchor() { return anchor; }, get hint() { return hintText; }, get mode() { return mode; }, get page() { return page; }, panel, get aligned() { return aligned; }, get pinned() { return pinned; }, get status() { return status; } };
+
+// ------------------------------------------------------------------ on a computer or phone: walk through the flat like Street View
+// Drag to look, click the floor (or anything: you land on the floor under it) to glide there, arrow keys / WASD to walk, wheel or pinch to zoom.
+// No collisions: you pass through furniture and can reach every corner. The map (bottom right) and room chips jump anywhere.
+const EYE = 1.55, svRay = new THREE.Raycaster();
+const cursor = new THREE.Group(); cursor.visible = false; scene.add(cursor);
+{ const disc = new THREE.Mesh(new THREE.CircleGeometry(0.26, 40), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
+  const rim = new THREE.Mesh(new THREE.RingGeometry(0.24, 0.27, 48), new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }));
+  for (const m of [disc, rim]) { m.rotation.x = -Math.PI / 2; m.renderOrder = 990; cursor.add(m); } }
+function inFlat(X, Y) { return !!roomAt(X, Y) || (X > 0 && X < 6.81 && Y < 0 && Y > -8.47 && !(X < 3.86 && Y < -5.45 && (X < 2.07 || Y < -8.68))); }
+function svFace(dx, dz) { SV.yaw = Math.atan2(-dx, -dz); }
+function svGo(view) {
+  const v = views[view]; if (!v) return;
+  viewKey = view; S.room = v.room;
+  const from = SV.pos.clone(), to = P2T(v.pos[0], v.pos[1], EYE), d = P2T(v.look[0], v.look[1], v.look[2] ?? 1.2).sub(P2T(v.pos[0], v.pos[1], v.pos[2] ?? EYE));
+  const yaw = Math.atan2(-d.x, -d.z), pitch = THREE.MathUtils.clamp(Math.atan2(d.y, Math.hypot(d.x, d.z)), -0.6, 0.4);
+  SV.lock = to.clone();   // keep the chosen room selected while standing at its viewpoint
+  SV.glide = { from, to, y0: SV.yaw, y1: yaw + Math.round((SV.yaw - yaw) / (2 * Math.PI)) * 2 * Math.PI, p0: SV.pitch, p1: pitch, t: 0, dur: Math.min(1.4, 0.35 + from.distanceTo(to) / 5) };
+  svUI();
+}
+function svGlideTo(X, Y) { const to = P2T(X, Y, EYE), from = SV.pos.clone(); SV.glide = { from, to, y0: SV.yaw, y1: SV.yaw, p0: SV.pitch, p1: SV.pitch, t: 0, dur: Math.min(1.2, 0.3 + from.distanceTo(to) / 5) }; }
+function svPick(cx, cy) {   // where a click would take you: the floor under whatever is under the pointer
+  if (!house) return null;
+  const r = renderer.domElement.getBoundingClientRect();
+  svRay.setFromCamera(new THREE.Vector2(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1), camera);
+  const hits = svRay.intersectObject(house, true);
+  for (const h of hits) {
+    if (!visibleChain(h.object) || (h.object.material && h.object.material.transparent && h.object.material.opacity < 0.5)) continue;
+    const n = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld) : UP;
+    let p = h.point.clone();
+    if (n.y < 0.6) p.addScaledVector(svRay.ray.direction.clone().setY(0).normalize(), -0.35);   // a wall or the side of something: step back from it
+    const X = p.x, Y = -p.z;
+    if (!inFlat(X, Y) || h.distance > 14) return null;
+    return { X, Y, surf: n.y >= 0.6 ? h.point : null };
+  }
+  return null;
+}
+let svDown = null, pinch = null;
+const stageEl = $('stage'), cvs = renderer.domElement;
+cvs.addEventListener('pointerdown', (e) => {
+  if (!SV.on || inXR) return;
+  cvs.setPointerCapture(e.pointerId);
+  if (svDown && svDown.id !== e.pointerId) { pinch = { a: svDown, b: { id: e.pointerId, x: e.clientX, y: e.clientY }, fov: SV.fov, d0: Math.hypot(e.clientX - svDown.x, e.clientY - svDown.y) }; return; }
+  svDown = { id: e.pointerId, x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, moved: 0 };
+  stageEl.classList.add('dragging'); hideHint();
+});
+cvs.addEventListener('pointermove', (e) => {
+  if (!SV.on || inXR) return;
+  if (pinch) { const p = pinch.a.id === e.pointerId ? pinch.a : pinch.b.id === e.pointerId ? pinch.b : null; if (p) { p.x = e.clientX; p.y = e.clientY; SV.fov = THREE.MathUtils.clamp(pinch.fov * pinch.d0 / Math.max(20, Math.hypot(pinch.a.x - pinch.b.x, pinch.a.y - pinch.b.y)), 35, 90); } return; }
+  if (svDown && svDown.id === e.pointerId) {
+    const dx = e.clientX - svDown.x, dy = e.clientY - svDown.y, k = 0.0042 * SV.fov / 72;
+    SV.yaw += dx * k; SV.pitch = THREE.MathUtils.clamp(SV.pitch + dy * k, -1.35, 1.35); svDown.x = e.clientX; svDown.y = e.clientY; svDown.moved += Math.abs(dx) + Math.abs(dy);
+    SV.glide = null; cursor.visible = false; return;
+  }
+  if (e.pointerType === 'mouse') { const t = svPick(e.clientX, e.clientY); cursor.visible = !!t; if (t) cursor.position.set(t.X, (t.surf ? t.surf.y : 0) + 0.012, -t.Y); }
+});
+function svUp(e) {
+  if (pinch && (pinch.a.id === e.pointerId || pinch.b.id === e.pointerId)) { pinch = null; svDown = null; stageEl.classList.remove('dragging'); return; }
+  if (!svDown || svDown.id !== e.pointerId) return;
+  const click = svDown.moved < 6; svDown = null; stageEl.classList.remove('dragging');
+  if (click) { const t = svPick(e.clientX, e.clientY); if (t) { svGlideTo(t.X, t.Y); const r = roomAt(t.X, t.Y); if (r) S.room = r.key; svUI(); } }
+}
+cvs.addEventListener('pointerup', svUp); cvs.addEventListener('pointercancel', svUp);
+cvs.addEventListener('pointerleave', () => { cursor.visible = false; });
+cvs.addEventListener('wheel', (e) => { if (!SV.on || inXR) return; e.preventDefault(); SV.fov = THREE.MathUtils.clamp(SV.fov * Math.exp(e.deltaY * 0.0012), 35, 90); hideHint(); }, { passive: false });
+addEventListener('keydown', (e) => { if (!SV.on || inXR || e.target.closest('textarea, input')) return; const k = e.key.toLowerCase(); if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd', 'q', 'e'].includes(k)) { SV.keys.add(k); SV.glide = null; hideHint(); e.preventDefault(); } });
+const keyAt = {};   // a quick tap still moves a step: each key counts as held for at least 0.2 s
+addEventListener('keydown', (e) => { const k = e.key.toLowerCase(); if (!e.repeat) keyAt[k] = performance.now(); }, true);
+addEventListener('keyup', (e) => { const k = e.key.toLowerCase(), left = 200 - (performance.now() - (keyAt[k] || 0)); if (left > 0) setTimeout(() => SV.keys.delete(k), left); else SV.keys.delete(k); });
+addEventListener('blur', () => SV.keys.clear());
+const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+let svRoomT = 0;
+function svFrame(dt) {
+  const K = SV.keys, f = (K.has('w') || K.has('arrowup') ? 1 : 0) - (K.has('s') || K.has('arrowdown') ? 1 : 0), st = (K.has('d') ? 1 : 0) - (K.has('a') ? 1 : 0), turn = (K.has('arrowleft') || K.has('q') ? 1 : 0) - (K.has('arrowright') || K.has('e') ? 1 : 0);
+  if (turn) SV.yaw += turn * 1.6 * dt;
+  if (f || st) { const fw = new THREE.Vector3(-Math.sin(SV.yaw), 0, -Math.cos(SV.yaw)), rt = new THREE.Vector3(Math.cos(SV.yaw), 0, -Math.sin(SV.yaw)); const np = SV.pos.clone().addScaledVector(fw, f * 1.5 * dt).addScaledVector(rt, st * 1.5 * dt); if (inFlat(np.x, -np.z)) SV.pos.copy(np); }
+  if (SV.glide) { const g = SV.glide; g.t = Math.min(1, g.t + dt / g.dur); const e2 = ease(g.t); SV.pos.lerpVectors(g.from, g.to, e2); SV.yaw = g.y0 + (g.y1 - g.y0) * e2; SV.pitch = g.p0 + (g.p1 - g.p0) * e2; if (g.t >= 1) SV.glide = null; }
+  camera.position.copy(SV.pos); camera.rotation.set(SV.pitch, SV.yaw, 0, 'YXZ');
+  if (camera.fov !== SV.fov) { camera.fov = SV.fov; camera.updateProjectionMatrix(); }
+  if ((svRoomT += dt) > 0.25) { svRoomT = 0; const r = roomAt(SV.pos.x, -SV.pos.z); if (SV.lock && SV.pos.distanceTo(SV.lock) > 0.05 && !SV.glide) SV.lock = null; if (r && r.key !== S.room && !SV.lock) { S.room = r.key; svUI(); } drawMini(); }
+}
+function setView2d(walk) {
+  SV.on = walk; controls.enabled = !walk; stageEl.classList.toggle('walk', walk);
+  $('vWalk').setAttribute('aria-pressed', String(walk)); $('vDoll').setAttribute('aria-pressed', String(!walk));
+  if (!walk) { camera.fov = 55; camera.updateProjectionMatrix(); camera.position.set(9.5, 13, 11); controls.target.set(3.4, 0.6, 4.3); controls.update(); cursor.visible = false; }
+  $('room').textContent = walk ? (ROOMS.find((r) => r.key === S.room)?.name || '') : '';
+  applyLayers(); drawMini();
+}
+// room and viewpoint chips
+function svUI() {
+  const rooms = $('rooms'), vs = $('views');
+  rooms.replaceChildren(...ROOMS.map((r) => { const b = document.createElement('button'); b.textContent = r.name; b.setAttribute('aria-pressed', String(S.room === r.key)); b.onclick = () => { if (!SV.on) setView2d(true); S.room = r.key; const f = viewsIn(r.key)[0]; if (f) svGo(f[0]); svUI(); }; return b; }));
+  vs.replaceChildren(...viewsIn(S.room).map(([k, v]) => { const b = document.createElement('button'); b.textContent = v.label; b.setAttribute('aria-pressed', String(viewKey === k)); b.onclick = () => { if (!SV.on) setView2d(true); svGo(k); }; return b; }));
+  $('room').textContent = SV.on ? (ROOMS.find((r) => r.key === S.room)?.name || '') : '';
+  saveS();
+}
+// the little map: rooms, viewpoints, you and where you look
+const mm = $('minimap'), mg = mm.getContext('2d'), MM = { s: 0, ox: 0, oy: 0 };
+function drawMini() {
+  const W = mm.width, H2 = mm.height, s = Math.min((W - 24) / 6.81, (H2 - 24) / 8.68), ox = (W - 6.81 * s) / 2, oy = 12;
+  Object.assign(MM, { s, ox, oy });
+  const px = (X) => ox + X * s, py = (Y) => oy - Y * s;
+  mg.clearRect(0, 0, W, H2);
+  for (const r of ROOMS) {
+    const [x0, x1, y0, y1] = r.box, sel = r.key === S.room;
+    mg.fillStyle = sel ? 'rgba(224,138,74,0.22)' : 'rgba(255,255,255,0.06)'; mg.fillRect(px(x0), py(y0), (x1 - x0) * s, (y0 - y1) * s);
+    mg.strokeStyle = sel ? '#e08a4a' : '#6f8277'; mg.lineWidth = 3; mg.strokeRect(px(x0), py(y0), (x1 - x0) * s, (y0 - y1) * s);
+    mg.fillStyle = sel ? '#ffd9b8' : '#b9c2bb'; mg.font = 'bold 22px system-ui, sans-serif'; mg.textAlign = 'center'; mg.fillText(r.name, px(r.at[0]), py(r.at[1]) + 8);
+  }
+  for (const v of Object.values(views)) { mg.fillStyle = v.room === S.room ? '#e08a4a' : '#8fa097'; mg.beginPath(); mg.arc(px(v.pos[0]), py(v.pos[1]), 6, 0, Math.PI * 2); mg.fill(); }
+  if (SV.on && !inXR) {
+    const X = SV.pos.x, Y = -SV.pos.z, half = THREE.MathUtils.degToRad(SV.fov) * 0.5 * (innerWidth / innerHeight), a = Math.PI / 2 + SV.yaw;   // view cone: yaw 0 looks north (up the map)
+    mg.fillStyle = 'rgba(127,209,255,0.28)'; mg.beginPath(); mg.moveTo(px(X), py(Y)); mg.arc(px(X), py(Y), 60, -a - Math.min(half, 1.2), -a + Math.min(half, 1.2)); mg.closePath(); mg.fill();
+    mg.fillStyle = '#7fd1ff'; mg.strokeStyle = '#0b2530'; mg.lineWidth = 3; mg.beginPath(); mg.arc(px(X), py(Y), 10, 0, Math.PI * 2); mg.fill(); mg.stroke();
+  }
+}
+mm.addEventListener('click', (e) => {
+  const r = mm.getBoundingClientRect(), cx = (e.clientX - r.left) * mm.width / r.width, cy = (e.clientY - r.top) * mm.height / r.height;
+  const X = (cx - MM.ox) / MM.s, Y = -(cy - MM.oy) / MM.s;
+  let best = null, bd = 0.35; for (const [k, v] of Object.entries(views)) { const d = Math.hypot(v.pos[0] - X, v.pos[1] - Y); if (d < bd) { bd = d; best = k; } }
+  if (!SV.on) setView2d(true);
+  if (best) svGo(best); else if (inFlat(X, Y)) { svGlideTo(X, Y); const rm = roomAt(X, Y); if (rm) S.room = rm.key; svUI(); }
+});
+// finishes and layout sheet
+function syncFinSheet() {
+  const body = $('finBody'); if (!body || $('finSheet').hidden) return;
+  const group = (title, items) => { const h = document.createElement('h3'); h.textContent = title; const d = document.createElement('div'); d.className = 'opts'; d.append(...items); return [h, d]; };
+  const chip = (label, on, fn, sw) => { const b = document.createElement('button'); b.setAttribute('aria-pressed', String(on)); if (sw) { const i = document.createElement('i'); i.className = 'sw'; i.style.background = sw; b.append(i); } b.append(label); b.onclick = fn; return b; };
+  const nodes = [];
+  for (const key of [...FIN_KEYS, ...LAY_KEYS]) {
+    const o = XRD.options.find((x) => x.key === key); if (!o || (key === 'screen' && OPT.kitchen !== 'galley')) continue;
+    nodes.push(...group(TITLE[key] || o.title, o.values.map((v) => chip(v.label, OPT[key] === v.v, () => setOpt(key, v.v), v.sw))));
+  }
+  nodes.push(...group('Light', [chip('Daylight', S.light === 'day', () => { S.light = 'day'; applyLayers(); }), chip('Evening: plan lights on', S.light === 'evening', () => { S.light = 'evening'; applyLayers(); })]));
+  nodes.push(...group('Electrical points', Object.entries(ELECN).map(([k, l]) => chip(l, S.elec === k, () => { S.elec = k; applyLayers(); }))));
+  body.replaceChildren(...nodes);
+}
+function toggleSheet(id, btn) { for (const [sid, bid] of [['finSheet', 'finBtn'], ['xrSheet', 'xrBtn']]) { const open = sid === id && $(sid).hidden; $(sid).hidden = !open; $(bid).setAttribute('aria-expanded', String(open)); } syncFinSheet(); }
+$('finBtn').onclick = () => toggleSheet('finSheet'); $('xrBtn').onclick = () => toggleSheet('xrSheet');
+for (const b of document.querySelectorAll('[data-close]')) b.onclick = () => toggleSheet(null);
+$('vWalk').onclick = () => setView2d(true); $('vDoll').onclick = () => setView2d(false);
+let hintT = setTimeout(hideHint, 9000);
+function hideHint() { $('hint').classList.add('gone'); clearTimeout(hintT); }
 
 // ------------------------------------------------------------------ boot
 let META = { v: '0' };
@@ -792,8 +940,11 @@ let META = { v: '0' };
   const xr = navigator.xr;
   const [ar, vr] = xr ? await Promise.all([xr.isSessionSupported('immersive-ar').catch(() => false), xr.isSessionSupported('immersive-vr').catch(() => false)]) : [false, false];
   $('btnAR').disabled = !ar; $('btnVR').disabled = !vr;
-  $('status').textContent = ar || vr ? 'Ready.' : 'Ready to look at here. To see it in the flat, open this page in the Quest Browser on the headset.';
+  $('status').textContent = ar || vr ? 'Headset ready: press Headset.' : 'Walk through: drag, click, explore.';
   $('bar').hidden = true;
+  document.body.classList.add('ready');
+  if (ar || vr) toggleSheet('xrSheet');
+  svUI(); svGo(views[S.room] ? viewKey : 'door'); SV.glide && (SV.glide.t = 1); setView2d(true);
   $('btnAR').addEventListener('click', () => start(true));
   $('btnVR').addEventListener('click', () => start(false));
 })();
